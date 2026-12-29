@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CloudUpload, FileText, Image as ImageIcon, Link2, LockKeyhole, QrCode, ShieldCheck, Download, Copy, LogIn, LogOut, Trash2, X, Check, LoaderCircle, Files, Sparkles } from "lucide-react";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 type User = { id: string; email: string };
 type Uploaded = { file: { id: string; name: string; size: number }; share: { url: string; token: string; protected: boolean; expiresAt: string | null }; qrUrl: string };
 type Owned = { id: string; name: string; size: number; mimeType: string; createdAt: string; token: string; expiresAt: string | null; active: boolean; scans: number; downloads: number; protected: boolean; url: string };
