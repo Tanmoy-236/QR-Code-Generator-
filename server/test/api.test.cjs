@@ -23,7 +23,7 @@ async function waitForServer() {
 }
 
 before(async () => {
-  server = spawn(process.execPath, ["./node_modules/tsx/dist/cli.mjs", "src/index.ts"], {
+  server = spawn(process.execPath, [require.resolve("tsx/cli"), "src/index.ts"], {
     cwd: path.resolve(__dirname, ".."),
     env: {
       ...process.env,
@@ -41,8 +41,11 @@ before(async () => {
   await waitForServer();
 });
 
-after(() => {
-  if (server && !server.killed) server.kill("SIGTERM");
+after(async () => {
+  if (server && server.exitCode === null) {
+    server.kill("SIGTERM");
+    await new Promise(resolve => server.once("exit", resolve));
+  }
   fs.rmSync(temp, { recursive: true, force: true });
 });
 
