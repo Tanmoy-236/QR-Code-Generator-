@@ -15,6 +15,7 @@ import { optionalAuth, requireAuth, signToken } from "./auth";
 const app = express();
 const port = Number(process.env.PORT || 5000);
 const baseUrl = (process.env.APP_BASE_URL || "http://localhost:5173").replace(/\/$/, "");
+if (process.env.NODE_ENV === "production" && (!process.env.APP_BASE_URL || !process.env.CLIENT_ORIGIN)) throw new Error("APP_BASE_URL and CLIENT_ORIGIN must be configured in production.");
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || "./uploads");
 const maxFileSize = Number(process.env.MAX_FILE_SIZE_MB || 25) * 1024 * 1024;
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -83,8 +84,12 @@ app.post("/api/auth/logout", (_req, res) => {
 
 app.get("/api/auth/me", (req, res) => res.json({ user: req.user || null }));
 
-app.post("/api/files", upload.single("file"), (req, res) => {
+app.post("/api/files", rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, message: { error: "Upload limit reached. Please try again later." } }), upload.single("file"), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Choose a file to upload." });
+  if (!req.user) {
+    const recent = db.prepare("SELECT COUNT(*) AS total FROM files WHERE owner_user_id IS NULL AND created_at >= ?").get(new Date(Date.now() - 86400000).toISOString()) as { total: number };
+    if (recent.total >= 100) { fs.unlinkSync(req.file.path); return res.status(429).json({ error: "Guest upload limit reached. Please try again tomorrow or sign in." }); }
+  }
   const fileId = id();
   const shareToken = token();
   const password = String(req.body?.password || "");
