@@ -84,6 +84,16 @@ test("health, guest upload, protected share, account library and link controls",
   assert.equal(await download.text(), "DropQR test document");
   assert.match(download.headers.get("content-disposition") || "", /attachment/);
 
+  const publicForm = new FormData();
+  publicForm.append("file", new Blob(["Public QR download"], { type: "text/plain" }), "public.txt");
+  const publicUploadResponse = await fetch(origin + "/api/files", { method: "POST", body: publicForm });
+  assert.equal(publicUploadResponse.status, 201);
+  const publicUpload = await publicUploadResponse.json();
+  assert.equal(publicUpload.share.protected, false);
+  const publicDownload = await fetch(origin + "/api/shares/" + publicUpload.share.token + "/download", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  assert.equal(publicDownload.status, 200);
+  assert.equal(await publicDownload.text(), "Public QR download");
+
   const registration = await fetch(origin + "/api/auth/register", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "owner@example.test", password: "account-pass-123" })
@@ -112,4 +122,9 @@ test("health, guest upload, protected share, account library and link controls",
   assert.equal(disable.status, 200);
   const disabledMetadata = await fetch(origin + "/api/shares/" + own.share.token);
   assert.equal(disabledMetadata.status, 404);
+
+  const remove = await fetch(origin + "/api/files/" + own.file.id, { method: "DELETE", headers: { cookie } });
+  assert.equal(remove.status, 200);
+  const deletedMetadata = await fetch(origin + "/api/shares/" + own.share.token);
+  assert.equal(deletedMetadata.status, 404);
 });
