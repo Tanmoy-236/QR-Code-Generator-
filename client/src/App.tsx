@@ -30,7 +30,7 @@ function SharePage() {
       const response = await fetch(API + "/api/shares/" + encodeURIComponent(token) + "/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || "Download failed. Please try again."); }
       const objectUrl = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement("a"); anchor.href = objectUrl; anchor.download = shared?.name || "download"; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(objectUrl);
+      const anchor = document.createElement("a"); anchor.href = objectUrl; anchor.download = shared?.name || "download"; document.body.appendChild(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (e) { setError(e instanceof Error ? e.message : "Download failed."); }
     finally { setDownloading(false); }
   }
@@ -49,8 +49,7 @@ function SharePage() {
     <footer className="share-footer"><span>drop<span className="brand-accent">qr</span></span><span>Share simply. Scan securely.</span></footer>
   </main>;
 }
-function App() {
-  if (window.location.pathname.startsWith("/s/")) return <SharePage />;
+function HomeApp() {
   const [user, setUser] = useState<User | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
@@ -192,4 +191,4 @@ function App() {
     </div></div>}
   </main>;
 }
-export default App;
+export default function App() { return window.location.pathname.startsWith("/s/") ? <SharePage /> : <HomeApp />; }
