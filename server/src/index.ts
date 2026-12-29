@@ -21,7 +21,14 @@ const maxFileSize = Number(process.env.MAX_FILE_SIZE_MB || 25) * 1024 * 1024;
 fs.mkdirSync(uploadDir, { recursive: true });
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173", credentials: true }));
+const allowedOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
+app.use(cors({ origin: allowedOrigin, credentials: true }));
+app.use((req, res, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin && req.headers.origin !== allowedOrigin) {
+    return res.status(403).json({ error: "Request origin is not allowed." });
+  }
+  next();
+});
 app.use(express.json({ limit: "1mb" }));
 app.use(optionalAuth);
 app.use("/api", rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false }));
@@ -106,13 +113,13 @@ app.post("/api/files", rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standard
   const createdAt = now();
   const tx = db.transaction(() => {
     db.prepare("INSERT INTO files (id,owner_user_id,original_name,stored_name,mime_type,size_bytes,created_at) VALUES (?,?,?,?,?,?,?)")
-      .run(fileId, req.user?.id || null, path.basename(req.file!.originalname), req.file!.filename, req.file!.mimetype || "application/octet-stream", req.file!.size, createdAt);
+      .run(fileId, req.user?.id || null, path.basename(req.file!.originalname).replace(/[\\\\/]/g, "_"), req.file!.filename, req.file!.mimetype || "application/octet-stream", req.file!.size, createdAt);
     db.prepare("INSERT INTO shares (id,file_id,token,password_hash,expires_at,created_at) VALUES (?,?,?,?,?,?)")
       .run(id(), fileId, shareToken, password ? bcrypt.hashSync(password, 12) : null, expiresAt, createdAt);
   });
   try { tx(); } catch { fs.unlinkSync(req.file.path); return res.status(500).json({ error: "Could not save file metadata." }); }
   res.status(201).json({
-    file: { id: fileId, name: path.basename(req.file.originalname), size: req.file.size, mimeType: req.file.mimetype },
+    file: { id: fileId, name: path.basename(req.file.originalname).replace(/[\\\\/]/g, "_"), size: req.file.size, mimeType: req.file.mimetype },
     share: { url: publicShareUrl(shareToken), token: shareToken, protected: Boolean(password), expiresAt },
     qrUrl: `/api/shares/${shareToken}/qr`
   });
@@ -178,7 +185,7 @@ app.delete("/api/files/:id", requireAuth, (req, res) => {
 app.use((error: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: `File exceeds the ${process.env.MAX_FILE_SIZE_MB || 25} MB limit.` });
   if (error instanceof multer.MulterError) return res.status(400).json({ error: "Upload rejected." });
-  res.status(400).json({ error: error?.message || "Request failed." });
+  res.status(500).json({ error: "An unexpected server error occurred." });
 });
 
 function cleanupExpiredShares() {
