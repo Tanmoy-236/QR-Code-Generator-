@@ -181,4 +181,24 @@ app.use((error: any, _req: express.Request, res: express.Response, _next: expres
   res.status(400).json({ error: error?.message || "Request failed." });
 });
 
+function cleanupExpiredShares() {
+  const timestamp = now();
+  const orphaned = db.transaction(() => {
+    db.prepare("DELETE FROM shares WHERE expires_at IS NOT NULL AND expires_at <= ?").run(timestamp);
+    const files = db.prepare("SELECT f.id, f.stored_name FROM files f LEFT JOIN shares s ON s.file_id=f.id WHERE s.id IS NULL").all() as Array<{ id: string; stored_name: string }>;
+    db.prepare("DELETE FROM files WHERE id IN (SELECT f.id FROM files f LEFT JOIN shares s ON s.file_id=f.id WHERE s.id IS NULL)").run();
+    return files;
+  })();
+  for (const file of orphaned) {
+    const storedPath = path.join(uploadDir, file.stored_name);
+    try { fs.unlinkSync(storedPath); } catch (error: any) {
+      if (error?.code !== "ENOENT") console.error("Could not remove expired upload:", file.id, error);
+    }
+  }
+}
+
+cleanupExpiredShares();
+const cleanupTimer = setInterval(cleanupExpiredShares, 60 * 60 * 1000);
+cleanupTimer.unref();
+
 app.listen(port, () => console.log(`QR File Sharing API listening on http://localhost:${port}`));
