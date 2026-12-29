@@ -7,7 +7,50 @@ type Uploaded = { file: { id: string; name: string; size: number }; share: { url
 type Owned = { id: string; name: string; size: number; mimeType: string; createdAt: string; token: string; expiresAt: string | null; active: boolean; scans: number; downloads: number; protected: boolean; url: string };
 
 function prettySize(bytes: number) { return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`; }
+type SharedFile = { name: string; size: number; mimeType: string; protected: boolean; expiresAt: string | null };
+
+function SharePage() {
+  const token = window.location.pathname.split("/")[2] || "";
+  const [shared, setShared] = useState<SharedFile | null>(null);
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    fetch(API + "/api/shares/" + encodeURIComponent(token))
+      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "This share link is unavailable."); if (!cancelled) setShared(data); })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "Could not load this share."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [token]);
+  async function download() {
+    setDownloading(true); setError("");
+    try {
+      const response = await fetch(API + "/api/shares/" + encodeURIComponent(token) + "/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+      if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || "Download failed. Please try again."); }
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a"); anchor.href = objectUrl; anchor.download = shared?.name || "download"; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(objectUrl);
+    } catch (e) { setError(e instanceof Error ? e.message : "Download failed."); }
+    finally { setDownloading(false); }
+  }
+  return <main className="share-shell">
+    <header className="share-header"><a className="brand" href="/"><span className="brand-mark"><QrCode size={22}/></span><span>drop<span className="brand-accent">qr</span></span></a><span className="share-secure"><ShieldCheck size={15}/> Secure file sharing</span></header>
+    <section className="share-card"><div className="share-icon"><FileText size={27}/></div>
+      {loading ? <><h1>Opening your file…</h1><p className="share-description">Please wait while we check this share link.</p></> : shared ? <>
+        <span className="share-eyebrow">A FILE HAS BEEN SHARED WITH YOU</span><h1>Ready to download</h1><p className="share-description">Someone shared a file with you using DropQR.</p>
+        <div className="shared-file"><FileText size={21}/><div><strong>{shared.name}</strong><span>{prettySize(shared.size)} · {shared.mimeType || "File"}</span></div></div>
+        {shared.protected && <label className="field-label share-password">This file is password protected<input type="password" autoFocus value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter the download password" onKeyDown={e => { if (e.key === "Enter") void download(); }}/></label>}
+        {shared.expiresAt && <p className="share-expiry">Link expires {new Date(shared.expiresAt).toLocaleString()}</p>}
+        {error && <div className="error">{error}</div>}
+        <button className="primary-button share-download" onClick={download} disabled={downloading || (shared.protected && !password)}>{downloading ? <><LoaderCircle className="spin" size={18}/> Preparing download…</> : <><Download size={18}/> Download file</>}</button>
+        <p className="share-footnote"><ShieldCheck size={14}/> Your download is delivered securely. The storage location is never exposed.</p>
+      </> : <><span className="share-eyebrow">SHARE LINK UNAVAILABLE</span><h1>We can't open this file</h1><p className="share-description">{error || "This link may have expired or been disabled by its owner."}</p><a className="secondary-button share-home" href="/">Go to DropQR</a></>}</section>
+    <footer className="share-footer"><span>drop<span className="brand-accent">qr</span></span><span>Share simply. Scan securely.</span></footer>
+  </main>;
+}
 function App() {
+  if (window.location.pathname.startsWith("/s/")) return <SharePage />;
   const [user, setUser] = useState<User | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
