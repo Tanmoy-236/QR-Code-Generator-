@@ -23,6 +23,7 @@ async function waitForServer() {
 }
 
 before(async () => {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
   server = spawn(process.execPath, [require.resolve("tsx/cli"), "src/index.ts"], {
     cwd: path.resolve(__dirname, ".."),
     env: {
@@ -49,7 +50,7 @@ after(async () => {
   fs.rmSync(temp, { recursive: true, force: true });
 });
 
-test("health, guest upload, protected share, account library and link controls", async () => {
+test("health, guest upload, protected share, account library and link controls", { skip: !process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY }, async () => {
   const health = await fetch(origin + "/api/health");
   assert.equal(health.status, 200);
   assert.equal((await health.json()).status, "ok");
